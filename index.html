@@ -75,6 +75,12 @@ button.x{min-height:32px;padding:0 10px;font-size:13px}
 .paper ul ul{list-style:"-  ";padding-left:22px}
 .paper li{text-align:justify;margin:0}
 .paper a{color:#1155cc}
+.paper figure.dg{margin:14px 0 16px;text-align:center;position:relative}
+.paper figure.dg svg{width:100%;height:auto;display:block;border:1px solid #e3e8f0}
+.paper figcaption{font-style:italic;font-size:12px;color:#555;margin-top:5px}
+.paper .dgx{position:absolute;top:6px;right:6px;opacity:0;font-family:"Hanken Grotesk",sans-serif;background:#fff;color:#1f3863;border-color:#c8d2e3}
+.paper figure.dg:hover .dgx,.paper .dgx:focus-visible{opacity:1}
+@media(hover:none){.paper .dgx{opacity:1}}
 .paper .ph{color:#8a93a5;font-family:"Hanken Grotesk",sans-serif;text-align:center;padding:90px 10px}
 .paper .ph strong{display:block;color:#1f3863;font-size:20px;margin-bottom:6px}
 .stream{white-space:pre-wrap;font:12px/1.45 ui-monospace,Menlo,monospace;color:#56607a;max-height:540px;overflow:auto}
@@ -119,6 +125,7 @@ button.x{min-height:32px;padding:0 10px;font-size:13px}
   <label for="styleIn">Past notes as style examples <small>optional, .docx</small></label>
   <input type="file" id="styleIn" multiple accept=".docx" style="font-size:14px;max-width:100%">
   <p class="hint" id="styleHint"></p>
+  <label class="check"><input type="checkbox" id="optVisuals" checked> Add explanatory visuals (2–4 diagrams: how it works, ecosystem, roadmap, positioning)</label>
   <label class="check"><input type="checkbox" id="optRisks" checked> Include a Key Risks section (with deck inconsistencies)</label>
   <label for="cExtra">Extra instructions <small>optional</small></label>
   <textarea id="cExtra" style="min-height:70px" placeholder="e.g. Keep it to 3 pages. Recommend a first call, not participation."></textarea>
@@ -328,18 +335,32 @@ Writing rules:
 - Separate fact from claim: "management says", "reportedly", "the company reports", "(not yet verified)", "unvalidated". Projections are called targets or forecasts.
 - Never invent facts. If something is not in the sources, leave it out or write "Not disclosed". Facts you add from your own knowledge or the web (competitor rounds, market sizes) must end with "(to verify)" unless you found them in a web search.
 - Each bullet 1–4 sentences. Tables: short cells, 1–2 sentences max.
-- Length: about 3–4 pages in Word, like the past notes.`;
+- Length: about 3–4 pages in Word, like the past notes.
+
+Visuals (only when the inputs say Visuals: YES; the past notes predate this, so add them even though the examples have none):
+- Add 2–4 "diagram" blocks that help an investment committee member grasp the proposition in seconds. Place each one right after the bullet it illustrates. They support the text; they never replace a fact.
+- Pick the type that matches the idea:
+  flow — how the company works or creates value, left to right in 3–6 steps (e.g. Problem → Solution → Customer → Revenue, or Input → Process → Output). Best default for Company Overview.
+  layers — a stack of 3–6 layers, top to bottom (technology architecture, product modules, business model streams). Good for Product.
+  hub — the company in the centre with 4–8 stakeholders around it (customers, suppliers, partners, regulators), each with what flows between them.
+  timeline — 3–7 dated milestones (past achievements and the growth roadmap). label = date, detail = milestone.
+  matrix — competitive positioning on two axes with 3–8 players; x and y are 0–100; mark the company with highlight true. Use only when the axes are defensible from the sources (e.g. Cost low/high vs Accuracy low/high) and name both axes.
+- Good set for most companies: a flow in company_overview, a layers or flow in product, and a timeline or matrix in commercial.
+- Text in diagrams is terse: label up to 4 words, detail up to 14 words, no full sentences, numbers from the sources only. Set highlight true on the one item that is the company's core edge (at most one or two). Title is a plain statement of what the visual shows ("How Sanyark delivers jam resistant positioning"). Caption is one short line or null.`;
 
 const SHAPE = `OUTPUT: reply with ONE JSON object only, no prose, shaped like this:
 {"company_name": string,
  "snapshot": {"sector": string, "location": string|null, "investment_ask": string, "pitch_deck": string, "website": string|null},
  "sections": [{"key": one of company_overview|founding_team|product|market|business_model|commercial|funding|risks|rationale,
    "title": string,
-   "blocks": [{"kind": "bullet"|"sub_bullet"|"table", "label": string|null, "text": string|null,
-              "table": null | {"columns": [string], "rows": [[string]], "first_col_bold": boolean}}]}],
+   "blocks": [{"kind": "bullet"|"sub_bullet"|"table"|"diagram", "label": string|null, "text": string|null,
+              "table": null | {"columns": [string], "rows": [[string]], "first_col_bold": boolean},
+              "diagram": null | {"type": "flow"|"layers"|"hub"|"timeline"|"matrix", "title": string, "caption": string|null, "center": string|null,
+                         "items": [{"label": string, "detail": string|null, "x": number|null, "y": number|null, "highlight": boolean}],
+                         "x_axis": null | {"low": string, "high": string, "name": string}, "y_axis": null | {"low": string, "high": string, "name": string}}}]}],
  "diligence_questions": [string]   // 6–12 specific questions or data requests the sources leave open
 }
-A label-only bullet has text null. A table block has label and text null. Sections must appear in the order above.`;
+A label-only bullet has text null. A table or diagram block has label and text null. "center" is only for hub; "x", "y" and the axes only for matrix. Sections must appear in the order above.`;
 
 function inputsBlock(){
  const v = id => $(id).value.trim();
@@ -351,6 +372,7 @@ Location: ${v('cLoc')||'(infer from sources, else null)'}
 Sector: ${v('cSector')||'(infer, in the style "Space Tech / LEO Satellite Navigation (PNT) and Communications")'}
 Investment ask: ${v('cAsk')||'(infer from sources)'}
 Pitch deck file name for the snapshot table: ${deckName||'(none uploaded)'}
+Visuals: ${$('optVisuals').checked?'YES — add 2–4 diagram blocks':'NO — no diagram blocks'}
 Include Key Risks section: ${$('optRisks').checked?'YES':'NO — omit the risks section'}
 Extra instructions: ${v('cExtra')||'(none)'}
 
@@ -374,8 +396,12 @@ const SCHEMA = {type:'object',additionalProperties:false,required:['company_name
  snapshot:{type:'object',additionalProperties:false,required:['sector','location','investment_ask','pitch_deck','website'],properties:{sector:{type:'string'},location:{type:['string','null']},investment_ask:{type:'string'},pitch_deck:{type:'string'},website:{type:['string','null']}}},
  sections:{type:'array',items:{type:'object',additionalProperties:false,required:['key','title','blocks'],properties:{
   key:{type:'string',enum:SECTIONS.map(s=>s[0])},title:{type:'string'},
-  blocks:{type:'array',items:{type:'object',additionalProperties:false,required:['kind','label','text','table'],properties:{
-   kind:{type:'string',enum:['bullet','sub_bullet','table']},label:{type:['string','null']},text:{type:['string','null']},
+  blocks:{type:'array',items:{type:'object',additionalProperties:false,required:['kind','label','text','table','diagram'],properties:{
+   kind:{type:'string',enum:['bullet','sub_bullet','table','diagram']},
+   diagram:nullable({type:'object',additionalProperties:false,required:['type','title','caption','center','items','x_axis','y_axis'],properties:{type:{type:'string',enum:['flow','layers','hub','timeline','matrix']},title:{type:'string'},caption:{type:['string','null']},center:{type:['string','null']},
+    items:{type:'array',items:{type:'object',additionalProperties:false,required:['label','detail','x','y','highlight'],properties:{label:{type:'string'},detail:{type:['string','null']},x:{type:['number','null']},y:{type:['number','null']},highlight:{type:'boolean'}}}},
+    x_axis:nullable({type:'object',additionalProperties:false,required:['low','high','name'],properties:{low:{type:'string'},high:{type:'string'},name:{type:'string'}}}),
+    y_axis:nullable({type:'object',additionalProperties:false,required:['low','high','name'],properties:{low:{type:'string'},high:{type:'string'},name:{type:'string'}}})}}),label:{type:['string','null']},text:{type:['string','null']},
    table:nullable({type:'object',additionalProperties:false,required:['columns','rows','first_col_bold'],properties:{columns:{type:'array',items:{type:'string'}},rows:{type:'array',items:{type:'array',items:{type:'string'}}},first_col_bold:{type:'boolean'}}})}}}}}},
  diligence_questions:{type:'array',items:{type:'string'}}}};
 
@@ -421,9 +447,9 @@ function normalise(n){
  n.snapshot = {sector:s.sector||'', location:s.location||$('cLoc').value.trim()||null, investment_ask:s.investment_ask||'', pitch_deck:s.pitch_deck||'', website:s.website||$('cWeb').value.trim()||null};
  const order = SECTIONS.map(x=>x[0]);
  n.sections = n.sections.filter(x=>x && Array.isArray(x.blocks)).map(x=>({key: order.includes(x.key)?x.key:'commercial', title: String(x.title||'').trim() || (SECTIONS.find(y=>y[0]===x.key)||[,''])[1],
-  blocks: x.blocks.map(b=>({kind:['bullet','sub_bullet','table'].includes(b.kind)?b.kind:'bullet', label:b.label?String(b.label).replace(/:\s*$/,'').trim():null, text:b.text?String(b.text).trim():null,
+  blocks: x.blocks.map(b=>({kind:['bullet','sub_bullet','table','diagram'].includes(b.kind)?b.kind:'bullet', diagram: b.kind==='diagram' ? normDiagram(b.diagram) : null, label:b.label?String(b.label).replace(/:\s*$/,'').trim():null, text:b.text?String(b.text).trim():null,
    table: b.table && Array.isArray(b.table.columns) ? {columns:b.table.columns.map(String), rows:(b.table.rows||[]).map(r=>(r||[]).map(c=>String(c??''))), first_col_bold:!!b.table.first_col_bold} : null}))
-   .filter(b => b.kind==='table' ? !!b.table : (b.label||b.text))}));
+   .filter(b => b.kind==='table' ? !!b.table : b.kind==='diagram' ? (!!b.diagram && $('optVisuals').checked) : (b.label||b.text))}));
  if (!$('optRisks').checked) n.sections = n.sections.filter(x=>x.key!=='risks');
  // rationale always last
  const r = n.sections.filter(x=>x.key==='rationale'); n.sections = n.sections.filter(x=>x.key!=='rationale').concat(r);
@@ -443,12 +469,14 @@ function renderPaper(n){
  const s = n.snapshot; const rows = [['Sector',s.sector],['Location',s.location],['Investment Ask',s.investment_ask],['Pitch Deck',s.pitch_deck],['Website',s.website]].filter(r=>r[1]);
  let h = `<div class="t"><h3>${esc(n.company_name)} – EVALUATION NOTE</h3><img src="data:image/png;base64,${LOGO_B64}" alt="Venture Catalysts"></div>`;
  h += '<table class="snap"><tbody>' + rows.map(r=>`<tr><td>${esc(r[0])}</td><td>${r[0]==='Website'&&isUrl(r[1])?`<a href="${esc(r[1])}">${esc(r[1])}</a>`:esc(r[1])}</td></tr>`).join('') + '</tbody></table>';
- n.sections.forEach((sec,i) => {
+ let fig = 0;
+ n.sections.forEach((sec,i) => { const si = i;
   h += `<h4>${i+1}. ${esc(sec.title)}</h4>`;
   let open = false, sub = false;
   const close = () => { if (sub){ h+='</ul></li>'; sub=false; } else if (open) h+='</li>'; if (open){ h+='</ul>'; open=false; } };
-  for (const b of sec.blocks){
+  for (const [bi, b] of sec.blocks.entries()){
    if (b.kind==='table'){ close(); h += tableHtml(b.table); continue; }
+   if (b.kind==='diagram'){ close(); fig++; h += `<figure class="dg" data-s="${si}" data-b="${bi}">${diagramSvg(b.diagram).svg}<figcaption>Exhibit ${fig}${b.diagram.caption?': '+esc(b.diagram.caption):''}</figcaption><button class="x dgx" type="button">Remove visual</button></figure>`; continue; }
    const body = b.label ? (b.kind==='sub_bullet' ? `<b><i>${inl(b.label)}</i></b>${b.text?' - '+inl(b.text):''}` : `<b>${inl(b.label)}:</b>${b.text?' '+inl(b.text):''}`) : inl(b.text);
    if (b.kind==='sub_bullet'){
     if (!open){ h+='<ul><li style="list-style:none">'; open=true; }
@@ -463,6 +491,127 @@ function renderPaper(n){
   close();
  });
  $('paper').innerHTML = h;
+ for (const btn of $('paper').querySelectorAll('.dgx')) btn.onclick = async () => {
+  const f = btn.closest('figure'); note.sections[+f.dataset.s].blocks.splice(+f.dataset.b, 1);
+  store.set('evn_last', JSON.stringify(note)); renderPaper(note); $('dlBtn').disabled = true;
+  docBlob = await buildDocx(note); $('dlBtn').disabled = false; say('Visual removed. The .docx is updated.');
+ };
+}
+
+/* ---------------- diagrams (SVG for preview, PNG for Word) ---------------- */
+const DG = {W:960, navy:'#1f3863', mid:'#2f5597', pale:'#e8eef7', paleLine:'#b9c8e2', rose:'#d6304a', ink:'#1d2433', grey:'#5b6475', font:'Arial, Helvetica, sans-serif'};
+const DIAGRAM_TYPES = ['flow','layers','hub','timeline','matrix'];
+const _mc = document.createElement('canvas').getContext('2d');
+function wrap(text, px, weight, maxW, maxLines){
+ _mc.font = `${weight} ${px}px Arial, Helvetica, sans-serif`;
+ const words = String(text||'').split(/\s+/).filter(Boolean); const lines = []; let cur = '';
+ for (const w of words){ const t = cur ? cur + ' ' + w : w; if (_mc.measureText(t).width <= maxW || !cur) cur = t; else { lines.push(cur); cur = w; } }
+ if (cur) lines.push(cur);
+ if (maxLines && lines.length > maxLines){ lines.length = maxLines; lines[maxLines-1] = lines[maxLines-1].replace(/\s*\S*$/, '') + '…'; }
+ return lines;
+}
+function tspans(lines, x, y, px, lh, attrs){
+ return lines.map((l,i)=>`<text x="${x}" y="${y + i*lh}" font-size="${px}" ${attrs}>${esc(l)}</text>`).join('');
+}
+function dgFlow(d){
+ const it = d.items.slice(0,6), n = it.length, pad = 20, gap = 46, bw = (DG.W - pad*2 - gap*(n-1)) / n, inner = bw - 36;
+ const L = it.map(x=>({l: wrap(x.label, 22, 700, inner, 3), d: wrap(x.detail, 17, 400, inner, 6)}));
+ const bh = Math.max(...L.map(o=>o.l.length*27 + (o.d.length? 14 + o.d.length*23 : 0))) + 86;
+ let s = '';
+ it.forEach((x,i)=>{
+  const bx = pad + i*(bw+gap), hi = !!x.highlight, fill = hi ? DG.navy : DG.pale, tc = hi ? '#fff' : DG.ink, dc = hi ? '#dbe4f3' : DG.grey;
+  s += `<rect x="${bx}" y="10" width="${bw}" height="${bh}" rx="14" fill="${fill}" stroke="${hi?DG.navy:DG.paleLine}" stroke-width="1.5"/>`;
+  s += `<circle cx="${bx+34}" cy="44" r="17" fill="${hi?'#fff':DG.navy}"/><text x="${bx+34}" y="50.5" font-size="17" font-weight="700" text-anchor="middle" fill="${hi?DG.navy:'#fff'}">${i+1}</text>`;
+  s += tspans(L[i].l, bx+18, 94, 22, 27, `font-weight="700" fill="${tc}"`);
+  s += tspans(L[i].d, bx+18, 94 + L[i].l.length*27 + 10, 17, 23, `fill="${dc}"`);
+  if (i < n-1){ const ax = bx + bw + 8, ay = 10 + bh/2; s += `<path d="M${ax} ${ay} h${gap-22}" stroke="${DG.rose}" stroke-width="3"/><path d="M${ax+gap-24} ${ay-9} l12 9 l-12 9 z" fill="${DG.rose}"/>`; }
+ });
+ return {h: bh + 20, body: s};
+}
+function dgLayers(d){
+ const it = d.items.slice(0,6), lw = 270, pad = 10; let y = 10, s = '';
+ it.forEach((x,i)=>{
+  const L = wrap(x.label, 20, 700, lw - 40, 2), D = wrap(x.detail, 18, 400, DG.W - lw - pad*2 - 50, 3);
+  const h = Math.max(L.length*26, D.length*24) + 34, hi = !!x.highlight;
+  s += `<rect x="${pad}" y="${y}" width="${DG.W-pad*2}" height="${h}" rx="10" fill="${hi?'#fbe9ec':DG.pale}" stroke="${hi?DG.rose:DG.paleLine}" stroke-width="1.5"/>`;
+  s += `<rect x="${pad}" y="${y}" width="${lw}" height="${h}" rx="10" fill="${hi?DG.rose:DG.navy}"/><rect x="${pad+lw-12}" y="${y}" width="12" height="${h}" fill="${hi?DG.rose:DG.navy}"/>`;
+  s += tspans(L, pad+22, y + h/2 - (L.length-1)*13 + 7, 21, 26, 'font-weight="700" fill="#fff"');
+  s += tspans(D, pad+lw+26, y + h/2 - (D.length-1)*12 + 6, 18, 24, `fill="${DG.ink}"`);
+  y += h + 10;
+ });
+ return {h: y, body: s};
+}
+function dgHub(d){
+ const it = d.items.slice(0,8), n = it.length, cx = DG.W/2, bw = 250;
+ const L = it.map(x=>({l: wrap(x.label, 19, 700, bw-30, 2), d: wrap(x.detail, 15, 400, bw-30, 3)}));
+ const bh = Math.max(...L.map(o=>o.l.length*23 + (o.d.length? 8 + o.d.length*19 : 0))) + 28;
+ const rx = 335, ry = Math.max(175, bh + 85), cy = ry + bh/2 + 10, H = cy*2;
+ const C = wrap(d.center || $('cName').value || 'Company', 23, 700, 170, 3);
+ let lines = '', boxes = '';
+ it.forEach((x,i)=>{
+  const a = -Math.PI/2 + i*2*Math.PI/n, px = cx + rx*Math.cos(a), py = cy + ry*Math.sin(a), hi = !!x.highlight;
+  lines += `<line x1="${cx}" y1="${cy}" x2="${px}" y2="${py}" stroke="${DG.paleLine}" stroke-width="2.5" stroke-dasharray="7 6"/>`;
+  const bx = Math.max(8, Math.min(DG.W - bw - 8, px - bw/2)), by = py - bh/2;
+  boxes += `<rect x="${bx}" y="${by}" width="${bw}" height="${bh}" rx="12" fill="${hi?DG.navy:'#fff'}" stroke="${hi?DG.navy:DG.mid}" stroke-width="1.8"/>`;
+  boxes += tspans(L[i].l, bx+15, by+30, 19, 23, `font-weight="700" fill="${hi?'#fff':DG.navy}"`);
+  boxes += tspans(L[i].d, bx+15, by+30+L[i].l.length*23+4, 15, 19, `fill="${hi?'#dbe4f3':DG.grey}"`);
+ });
+ const center = `<circle cx="${cx}" cy="${cy}" r="104" fill="${DG.navy}"/><circle cx="${cx}" cy="${cy}" r="113" fill="none" stroke="${DG.rose}" stroke-width="3"/>` + tspans(C, cx, cy - (C.length-1)*14 + 8, 24, 28, 'font-weight="700" fill="#fff" text-anchor="middle"');
+ return {h: H, body: lines + center + boxes};
+}
+function dgTimeline(d){
+ const it = d.items.slice(0,7), n = it.length, cw = Math.min(220, (DG.W-20)/n - 12), pad = cw/2 + 10, step = n>1 ? (DG.W - pad*2)/(n-1) : 0;
+ const L = it.map(x=>({l: wrap(x.label, 20, 700, cw, 2), d: wrap(x.detail, 16, 400, cw, 5)}));
+ const top = Math.max(...L.map(o=>o.l.length))*24 + 26, ly = top + 20;
+ const dh = Math.max(...L.map(o=>o.d.length))*21;
+ let s = `<line x1="${Math.max(4,pad-40)}" y1="${ly}" x2="${DG.W-Math.max(4,pad-40)}" y2="${ly}" stroke="${DG.navy}" stroke-width="4"/>`;
+ it.forEach((x,i)=>{
+  const px = n>1 ? pad + i*step : DG.W/2, hi = !!x.highlight;
+  s += `<circle cx="${px}" cy="${ly}" r="13" fill="${hi?DG.rose:'#fff'}" stroke="${hi?DG.rose:DG.navy}" stroke-width="4"/>`;
+  s += tspans(L[i].l, px, top - (L[i].l.length-1)*24, 20, 24, `font-weight="700" fill="${hi?DG.rose:DG.navy}" text-anchor="middle"`);
+  s += tspans(L[i].d, px, ly + 44, 16, 21, `fill="${DG.ink}" text-anchor="middle"`);
+ });
+ return {h: ly + 44 + dh + 10, body: s};
+}
+function dgMatrix(d){
+ const it = d.items.slice(0,8), x0 = 160, y0 = 20, w = DG.W - x0 - 30, h = 430, xa = d.x_axis || {low:'Low',high:'High',name:''}, ya = d.y_axis || {low:'Low',high:'High',name:''};
+ let s = `<rect x="${x0}" y="${y0}" width="${w}" height="${h}" fill="#fff" stroke="${DG.paleLine}" stroke-width="1.5"/>`;
+ s += `<rect x="${x0+w/2}" y="${y0}" width="${w/2}" height="${h/2}" fill="${DG.pale}"/>`;
+ s += `<line x1="${x0+w/2}" y1="${y0}" x2="${x0+w/2}" y2="${y0+h}" stroke="${DG.paleLine}" stroke-width="1.5"/><line x1="${x0}" y1="${y0+h/2}" x2="${x0+w}" y2="${y0+h/2}" stroke="${DG.paleLine}" stroke-width="1.5"/>`;
+ s += `<text x="${x0}" y="${y0+h+30}" font-size="16" fill="${DG.grey}">${esc(xa.low)}</text><text x="${x0+w}" y="${y0+h+30}" font-size="16" fill="${DG.grey}" text-anchor="end">${esc(xa.high)}</text>`;
+ s += `<text x="${x0+w/2}" y="${y0+h+32}" font-size="18" font-weight="700" fill="${DG.navy}" text-anchor="middle">${esc(xa.name||'')}</text>`;
+ s += `<text x="${x0-14}" y="${y0+h}" font-size="16" fill="${DG.grey}" text-anchor="end">${esc(ya.low)}</text><text x="${x0-14}" y="${y0+16}" font-size="16" fill="${DG.grey}" text-anchor="end">${esc(ya.high)}</text>`;
+ s += tspans(wrap(ya.name||'', 18, 700, 140, 3), x0-14, y0+h/2-10, 18, 22, `font-weight="700" fill="${DG.navy}" text-anchor="end"`);
+ it.forEach(x=>{
+  const px = x0 + w*Math.max(4,Math.min(96,Number(x.x)||50))/100, py = y0 + h - h*Math.max(5,Math.min(95,Number(x.y)||50))/100, hi = !!x.highlight;
+  const lab = wrap(x.label, 17, 700, 190, 2), right = px < x0 + w*0.72;
+  s += `<circle cx="${px}" cy="${py}" r="${hi?14:10}" fill="${hi?DG.rose:DG.navy}" stroke="#fff" stroke-width="3"/>`;
+  s += tspans(lab, right ? px+20 : px-20, py + 6 - (lab.length-1)*10, 17, 20, `font-weight="700" fill="${hi?DG.rose:DG.ink}" ${right?'':'text-anchor="end"'}`);
+ });
+ return {h: y0 + h + 50, body: s};
+}
+function diagramSvg(d){
+ const f = {flow:dgFlow, layers:dgLayers, hub:dgHub, timeline:dgTimeline, matrix:dgMatrix}[d.type] || dgFlow;
+ const T = wrap(d.title, 26, 700, DG.W - 40, 2), th = T.length*32 + 18;
+ const g = f(d), H = Math.ceil(th + g.h + 10);
+ return {w: DG.W, h: H, svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${DG.W} ${H}" width="${DG.W}" height="${H}" font-family="${DG.font}"><rect width="100%" height="100%" fill="#fff"/>` +
+  tspans(T, 10, 30, 26, 32, `font-weight="700" fill="${DG.navy}"`) + `<rect x="10" y="${th-8}" width="60" height="4" fill="${DG.rose}"/>` +
+  `<g transform="translate(0 ${th})">${g.body}</g></svg>`};
+}
+async function diagramPng(d){
+ const {w, h, svg} = diagramSvg(d), scale = 2;
+ const img = new Image(); img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+ await img.decode();
+ const c = document.createElement('canvas'); c.width = w*scale; c.height = h*scale;
+ const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0,0,c.width,c.height); g.drawImage(img, 0, 0, c.width, c.height);
+ return {w, h, blob: await new Promise(r=>c.toBlob(r,'image/png'))};
+}
+function normDiagram(d){
+ if (!d || !Array.isArray(d.items)) return null;
+ const ax = a => a && (a.low||a.high||a.name) ? {low:String(a.low||'Low'), high:String(a.high||'High'), name:String(a.name||'')} : null;
+ const items = d.items.filter(x=>x && x.label).map(x=>({label:String(x.label), detail:x.detail?String(x.detail):null, x:x.x==null?null:Number(x.x), y:x.y==null?null:Number(x.y), highlight:!!x.highlight}));
+ if (items.length < 2) return null;
+ return {type: DIAGRAM_TYPES.includes(d.type) ? d.type : 'flow', title: String(d.title||'').trim(), caption: d.caption ? String(d.caption).trim() : null, center: d.center ? String(d.center) : null, items, x_axis: ax(d.x_axis), y_axis: ax(d.y_axis)};
 }
 
 /* ---------------- DOCX ---------------- */
@@ -513,7 +662,14 @@ function dataTable(t){
  const body = t.rows.map(r=>`<w:tr><w:trPr><w:cantSplit w:val="1"/></w:trPr>${t.columns.map((_,i)=>cell(r[i]||'',i,false)).join('')}</w:tr>`).join('');
  return `<w:tbl><w:tblPr><w:tblW w:w="${total}" w:type="dxa"/><w:jc w:val="left"/><w:tblInd w:w="510" w:type="dxa"/>${BORDERS(8)}<w:tblLayout w:type="fixed"/><w:tblLook w:val="0600"/></w:tblPr><w:tblGrid>${w.map(x=>`<w:gridCol w:w="${x}"/>`).join('')}</w:tblGrid>${hdr}${body}</w:tbl>`;
 }
-function blockXml(b, isRationale){
+const FIG_W_EMU = 5943600; // 6.5 in
+function figureXml(f){
+ const cy = Math.round(FIG_W_EMU * f.h / f.w);
+ return `<w:p><w:pPr><w:keepNext/><w:spacing w:before="160" w:after="40"/><w:jc w:val="center"/></w:pPr><w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${FIG_W_EMU}" cy="${cy}"/><wp:effectExtent l="0" t="0" r="0" b="0"/><wp:docPr id="${100+f.n}" name="Exhibit ${f.n}" descr="${xesc(f.title)}"/><wp:cNvGraphicFramePr><a:graphicFrameLocks noChangeAspect="1"/></wp:cNvGraphicFramePr><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="${100+f.n}" name="exhibit${f.n}.png"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="${f.rid}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${FIG_W_EMU}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>` +
+  `<w:p><w:pPr><w:spacing w:before="0" w:after="200"/><w:jc w:val="center"/></w:pPr>${run('Exhibit ' + f.n + (f.caption ? ': ' + f.caption : ''), {i:true, sz:18, color:'555555'})}</w:p>`;
+}
+function blockXml(b, isRationale, figs){
+ if (b.kind==='diagram'){ const f = figs.shift(); return f ? figureXml(f) : ''; }
  if (b.kind==='table') return P_SPACER + dataTable(b.table) + P_SPACER;
  if (b.kind==='sub_bullet'){
   const lab = b.label ? run(b.label,{b:true,i:true}) + (b.text ? run(' - ') : '') : '';
@@ -524,17 +680,24 @@ function blockXml(b, isRationale){
 }
 async function buildDocx(n){
  const zip = await JSZip.loadAsync(TEMPLATE_B64, {base64:true});
- const rels = [];
+ const rels = [], figs = [], imgRels = [];
+ let k = 0;
+ for (const sec of n.sections) for (const b of sec.blocks) if (b.kind==='diagram' && b.diagram){
+  k++; const p = await diagramPng(b.diagram), rid = 'rId' + (300 + k);
+  zip.file(`word/media/exhibit${k}.png`, p.blob); imgRels.push({id: rid, target: `media/exhibit${k}.png`});
+  figs.push({n:k, rid, w:p.w, h:p.h, title:b.diagram.title, caption:b.diagram.caption});
+ }
  let body = TITLE(n.company_name) + P_SPACER + snapshotTable(n, rels) + P_SPACER;
  for (const sec of n.sections){
   body += heading(sec.title);
-  for (const b of sec.blocks) body += blockXml(b, sec.key==='rationale');
+  for (const b of sec.blocks) body += blockXml(b, sec.key==='rationale', figs);
  }
  const doc = (await zip.file('word/document.xml').async('string')).replace('{{BODY}}', () => body);
  zip.file('word/document.xml', doc);
- if (rels.length){
+ if (rels.length || imgRels.length){
   let r = await zip.file('word/_rels/document.xml.rels').async('string');
-  r = r.replace('</Relationships>', rels.map(x=>`<Relationship Id="${x.id}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="${xesc(x.url)}" TargetMode="External"/>`).join('') + '</Relationships>');
+  r = r.replace('</Relationships>', rels.map(x=>`<Relationship Id="${x.id}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="${xesc(x.url)}" TargetMode="External"/>`).join('') +
+   imgRels.map(x=>`<Relationship Id="${x.id}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="${x.target}"/>`).join('') + '</Relationships>');
   zip.file('word/_rels/document.xml.rels', r);
  }
  return zip.generateAsync({type:'blob', mimeType:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'});

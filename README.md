@@ -11,6 +11,9 @@ Open `index.html` (or the GitHub Pages site), then:
 
 The page also lists open diligence questions (not written into the Word file).
 
+## Visuals
+With *Add explanatory visuals* on (default), the draft includes 2–4 exhibits placed beside the text they explain: a **flow** (how the company creates value), **layers** (technology or business stack), **hub** (company and its stakeholders), **timeline** (milestones and roadmap) or **matrix** (competitive positioning). They're drawn in the house navy and rose colours and embedded in the .docx as images with numbered captions. To drop one, hover over it in the preview and click *Remove visual*.
+
 ## Style examples
 The public build ships **without** past notes, because they hold confidential deal terms. For the closest match to house style, upload one or two past notes (.docx) under *Past notes as style examples* each time you draft.
 
