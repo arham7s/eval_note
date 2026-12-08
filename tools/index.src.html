@@ -129,18 +129,24 @@ button.x{min-height:32px;padding:0 10px;font-size:13px}
   <label class="check"><input type="checkbox" id="optRisks" checked> Include a Key Risks section (with deck inconsistencies)</label>
   <label for="cExtra">Extra instructions <small>optional</small></label>
   <textarea id="cExtra" style="min-height:70px" placeholder="e.g. Keep it to 3 pages. Recommend a first call, not participation."></textarea>
-  <label>Engine</label>
-  <div class="engine" id="engineBox">Checking what this page can use…</div>
+  <label for="prov">AI provider</label>
+  <select id="prov">
+   <option value="claude" id="provClaude" hidden>Claude — your Claude account (no key)</option>
+   <option value="gemini">Google Gemini — API key</option>
+   <option value="openai">OpenAI GPT — API key</option>
+   <option value="anthropic">Anthropic Claude — API key</option>
+  </select>
+  <div class="engine" id="engineBox" style="margin-top:8px">Checking what this page can use…</div>
   <div id="oaBox" hidden>
-   <label for="oaKey">OpenAI API key</label>
-   <input type="password" id="oaKey" placeholder="sk-…" autocomplete="off">
-   <label class="check"><input type="checkbox" id="oaRemember"> Remember the key in this browser</label>
+   <label for="oaKey" id="keyLabel">API key</label>
+   <input type="password" id="oaKey" autocomplete="off">
+   <label class="check"><input type="checkbox" id="oaRemember"> Remember this key in this browser</label>
    <div class="row2">
-    <div><label for="oaModel">Model</label><input type="text" id="oaModel" list="oaModels" value="gpt-6-sol"><datalist id="oaModels"><option value="gpt-6-sol"><option value="gpt-6.1-sol"><option value="gpt-5.6-sol"><option value="gpt-5.5"><option value="gpt-6-luna"></datalist></div>
-    <div><label for="oaEffort">Reasoning</label><select id="oaEffort"><option>high</option><option selected>medium</option><option>low</option></select></div>
+    <div><label for="oaModel">Model</label><input type="text" id="oaModel" list="oaModels"><datalist id="oaModels"></datalist></div>
+    <div id="effortBox"><label for="oaEffort">Reasoning</label><select id="oaEffort"><option>high</option><option selected>medium</option><option>low</option></select></div>
    </div>
    <label class="check"><input type="checkbox" id="oaWeb" checked> Let the model search the web for competitors and market data</label>
-   <p class="hint">The key stays in this browser and goes only to api.openai.com.</p>
+   <p class="hint" id="keyHint"></p>
   </div>
   <div class="actions">
    <button class="primary" id="goBtn">Draft the note</button>
@@ -199,13 +205,28 @@ let ctl = null;
 let sample = null, downloads = null, imgLimit = 0;
 let engine = 'pending';
 
-/* ---------------- engine detection ---------------- */
+/* ---------------- engine / provider ---------------- */
+const PROVIDERS = {
+ gemini:   {name:'Gemini', host:'generativelanguage.googleapis.com', ph:'AIza…', models:['gemini-4-argon','gemini-3.8-flash','gemini-flash-latest'], def:'gemini-4-argon', effort:false},
+ openai:   {name:'OpenAI', host:'api.openai.com', ph:'sk-…', models:['gpt-6-sol','gpt-6.1-sol','gpt-5.6-sol','gpt-5.5','gpt-6-luna'], def:'gpt-6-sol', effort:true},
+ anthropic:{name:'Anthropic', host:'api.anthropic.com', ph:'sk-ant-…', models:['claude-sonnet-5-5','claude-opus-5-5','claude-haiku-5-5'], def:'claude-sonnet-5-5', effort:false}};
+const inClaude = !!(window.claude && typeof window.claude.use === 'function');
 function setEngineUI(){
- const box = $('engineBox');
- if (engine === 'claude'){ box.innerHTML = '<b>Claude</b> on your own Claude account. No API key needed here.'; $('oaBox').hidden = true; }
- else if (engine === 'openai'){ box.innerHTML = '<b>OpenAI</b> with your API key.'; $('oaBox').hidden = false; }
- else box.textContent = 'Checking what this page can use…';
+ const box = $('engineBox'), P = PROVIDERS[engine];
+ if (engine === 'claude'){ box.innerHTML = 'Drafts with <b>Claude</b> on your own Claude account. No key needed.'; $('oaBox').hidden = true; return; }
+ if (!P){ box.textContent = 'Checking what this page can use…'; return; }
+ $('oaBox').hidden = false;
+ box.innerHTML = inClaude ? `<b>Heads up:</b> inside Claude this page can't reach ${P.name}. Keys work on the GitHub-hosted page. Here, pick “Claude — your Claude account”.` : `Drafts with <b>${P.name}</b> using your API key.`;
+ $('keyLabel').textContent = P.name + ' API key';
+ $('oaKey').placeholder = P.ph;
+ const k = store.get('evn_key_' + engine) || (engine==='openai' ? store.get('evn_oa_key') : null);
+ $('oaKey').value = k || ''; $('oaRemember').checked = !!k;
+ $('oaModels').innerHTML = P.models.map(m=>`<option value="${m}">`).join('');
+ $('oaModel').value = store.get('evn_model_' + engine) || P.def;
+ $('effortBox').hidden = !P.effort;
+ $('keyHint').textContent = `The key stays in this browser and is sent only to ${P.host}.`;
 }
+$('prov').onchange = () => { engine = $('prov').value; store.set('evn_prov', engine); setEngineUI(); };
 setEngineUI();
 (async () => {
  if (window.claude && typeof window.claude.use === 'function'){
@@ -213,14 +234,15 @@ setEngineUI();
   try { downloads = await window.claude.use('downloads'); } catch(e){ downloads = null; }
   if (sample){ try { const l = await sample.limits(); imgLimit = l.images ? Math.min(l.images.maxCount, 20) : 0; } catch(e){ imgLimit = 0; } }
  }
- engine = sample ? 'claude' : 'openai';
+ $('provClaude').hidden = !sample;
+ const saved = store.get('evn_prov');
+ engine = sample ? (saved && saved!=='claude' && !inClaude ? saved : 'claude') : (saved && PROVIDERS[saved] ? saved : 'gemini');
+ $('prov').value = engine;
  setEngineUI();
 })();
 const styleHint = () => { $('styleHint').textContent = (EXEMPLARS.length ? `${EXEMPLARS.length} past notes are built in (${EXEMPLARS.map(n=>n.company_name).join(', ')}).` : 'No past notes are built in. Add one or two of your own for the best match to house style.') + (styleNotes.length ? ` Added: ${styleNotes.map(s=>s.name).join(', ')}.` : ''); };
 styleHint();
 $('styleIn').onchange = async e => { styleNotes = []; for (const f of e.target.files){ try { styleNotes.push({name:f.name, text: await readZipXml(f,'docx')}); } catch(err){} } styleHint(); };
-const savedKey = store.get('evn_oa_key'); if (savedKey){ $('oaKey').value = savedKey; $('oaRemember').checked = true; }
-const savedModel = store.get('evn_oa_model'); if (savedModel) $('oaModel').value = savedModel;
 
 /* ---------------- files ---------------- */
 const fmtSize = n => n > 1048576 ? (n/1048576).toFixed(1)+' MB' : Math.max(1,Math.round(n/1024))+' KB';
@@ -405,19 +427,94 @@ const SCHEMA = {type:'object',additionalProperties:false,required:['company_name
    table:nullable({type:'object',additionalProperties:false,required:['columns','rows','first_col_bold'],properties:{columns:{type:'array',items:{type:'string'}},rows:{type:'array',items:{type:'array',items:{type:'string'}}},first_col_bold:{type:'boolean'}}})}}}}}},
  diligence_questions:{type:'array',items:{type:'string'}}}};
 
+function keyAndModel(){
+ const key = $('oaKey').value.trim(), P = PROVIDERS[engine];
+ if (!key) throw new Error(`Add your ${P.name} API key under Draft settings.`);
+ const model = $('oaModel').value.trim() || P.def;
+ store.set('evn_model_' + engine, model);
+ store.set('evn_key_' + engine, $('oaRemember').checked ? key : null);
+ return {key, model};
+}
+function parseLoose(t){
+ t = String(t||'').trim();
+ try { return JSON.parse(t); } catch(e){}
+ const f = t.match(/```(?:json)?\s*([\s\S]*?)```/); if (f){ try { return JSON.parse(f[1]); } catch(e){} }
+ const a = t.indexOf('{'), b = t.lastIndexOf('}');
+ if (a >= 0 && b > a){ try { return JSON.parse(t.slice(a, b+1)); } catch(e){} }
+ throw new Error('The draft came back malformed. Try again, or switch off web search.');
+}
+function netError(e, P){
+ if (e.name === 'AbortError') return e;
+ if (e instanceof TypeError) return new Error(inClaude ? `This page can't reach ${P.name} from inside Claude. Use the GitHub-hosted page for API keys, or pick “Claude — your Claude account”.` : `Could not reach ${P.host}. Check your connection.`);
+ return e;
+}
+async function geminiCall(promptText, src, signal, useTools){
+ const {key, model} = keyAndModel();
+ const parts = [{text: promptText}];
+ for (const p of (src.pdfs||[])) parts.push({inline_data:{mime_type:'application/pdf', data:p.b64}});
+ for (const im of (src.images||[])) parts.push({inline_data:{mime_type: im.type || 'image/jpeg', data: toB64(await im.arrayBuffer())}});
+ const web = useTools && $('oaWeb').checked;
+ const body = {contents:[{role:'user', parts}], generationConfig:{maxOutputTokens: 65536}};
+ if (web) body.tools = [{google_search:{}}]; else body.generationConfig.responseMimeType = 'application/json';
+ let res;
+ try { res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {method:'POST', signal, headers:{'Content-Type':'application/json','x-goog-api-key':key}, body: JSON.stringify(body)}); }
+ catch(e){ throw netError(e, PROVIDERS.gemini); }
+ const data = await res.json().catch(()=>({}));
+ if (!res.ok){
+  const m = data?.error?.message || ('HTTP ' + res.status);
+  if (web && res.status === 400) return geminiCall(promptText, src, signal, false);
+  throw new Error('Gemini: ' + m);
+ }
+ const cand = (data.candidates||[])[0];
+ const out = (cand?.content?.parts||[]).filter(p=>p.text && !p.thought).map(p=>p.text).join('');
+ if (!out) throw new Error('Gemini returned no text' + (cand?.finishReason ? ' (' + cand.finishReason + ')' : '') + '. Try a smaller deck or another model.');
+ return parseLoose(out);
+}
+async function anthropicCall(promptText, src, signal, useTools, onProgress){
+ const {key, model} = keyAndModel();
+ const content = [];
+ for (const p of (src.pdfs||[])) content.push({type:'document', source:{type:'base64', media_type:'application/pdf', data:p.b64}});
+ for (const im of (src.images||[])) content.push({type:'image', source:{type:'base64', media_type: im.type || 'image/jpeg', data: toB64(await im.arrayBuffer())}});
+ content.push({type:'text', text: promptText});
+ const web = useTools && $('oaWeb').checked;
+ const body = {model, max_tokens: 32000, stream: true, messages:[{role:'user', content}]};
+ if (web) body.tools = [{type:'web_search_20250305', name:'web_search', max_uses:5}];
+ let res;
+ try { res = await fetch('https://api.anthropic.com/v1/messages', {method:'POST', signal, headers:{'Content-Type':'application/json','x-api-key':key,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'}, body: JSON.stringify(body)}); }
+ catch(e){ throw netError(e, PROVIDERS.anthropic); }
+ if (!res.ok){
+  const data = await res.json().catch(()=>({})); const m = data?.error?.message || ('HTTP ' + res.status);
+  if (web && res.status === 400 && /tool|web_search/i.test(m)) return anthropicCall(promptText, src, signal, false, onProgress);
+  throw new Error('Anthropic: ' + m);
+ }
+ const reader = res.body.getReader(), dec = new TextDecoder(); let buf = '', blocks = {}, total = '';
+ for (;;){
+  const {value, done} = await reader.read(); if (done) break;
+  buf += dec.decode(value, {stream:true});
+  let i;
+  while ((i = buf.indexOf('\n\n')) >= 0){
+   const evt = buf.slice(0, i); buf = buf.slice(i+2);
+   const line = evt.split('\n').find(l=>l.startsWith('data:')); if (!line) continue;
+   let d; try { d = JSON.parse(line.slice(5)); } catch(e){ continue; }
+   if (d.type === 'error') throw new Error('Anthropic: ' + (d.error?.message || 'stream error'));
+   if (d.type === 'content_block_delta' && d.delta?.type === 'text_delta'){ blocks[d.index] = (blocks[d.index]||'') + d.delta.text; total += d.delta.text; onProgress && onProgress(total); }
+  }
+ }
+ const texts = Object.keys(blocks).sort((a,b)=>a-b).map(k=>blocks[k]);
+ for (let j = texts.length-1; j >= 0; j--) if (texts[j].includes('{')){ try { return parseLoose(texts[j]); } catch(e){} }
+ return parseLoose(texts.join(''));
+}
 async function openaiCall(promptText, src, signal, useTools){
- const key = $('oaKey').value.trim();
- if (!key) throw new Error('Add your OpenAI API key under Draft settings.');
- const model = $('oaModel').value.trim() || 'gpt-6-sol';
- store.set('evn_oa_model', model);
- store.set('evn_oa_key', $('oaRemember').checked ? key : null);
+ const {key, model} = keyAndModel();
  const content = [{type:'input_text', text: promptText}];
  for (const p of (src.pdfs||[])) content.push({type:'input_file', filename:p.name, file_data:'data:application/pdf;base64,'+p.b64});
  for (const im of (src.images||[])) content.push({type:'input_image', image_url: 'data:image/jpeg;base64,' + toB64(await im.arrayBuffer())});
  const body = {model, input:[{role:'user', content}], text:{format:{type:'json_schema', name:'evaluation_note', strict:true, schema:SCHEMA}}, max_output_tokens: 32000};
  if (/^(gpt-5|gpt-6|o\d)/.test(model)) body.reasoning = {effort: $('oaEffort').value};
  if (useTools && $('oaWeb').checked) body.tools = [{type:'web_search'}];
- const res = await fetch('https://api.openai.com/v1/responses', {method:'POST', signal, headers:{'Content-Type':'application/json','Authorization':'Bearer '+key}, body: JSON.stringify(body)});
+ let res;
+ try { res = await fetch('https://api.openai.com/v1/responses', {method:'POST', signal, headers:{'Content-Type':'application/json','Authorization':'Bearer '+key}, body: JSON.stringify(body)}); }
+ catch(e){ throw netError(e, PROVIDERS.openai); }
  const data = await res.json().catch(()=>({}));
  if (!res.ok){
   const m = data?.error?.message || ('HTTP '+res.status);
@@ -729,12 +826,15 @@ async function finish(n){
  $('qsCard').hidden = !note.diligence_questions.length; $('copyQ').disabled = !note.diligence_questions.length;
 }
 async function runModel(promptText, src){
- const t0 = Date.now(); const tick = setInterval(()=>{ if (engine==='openai') say(`Drafting with OpenAI… ${Math.round((Date.now()-t0)/1000)} s (usually 1–4 minutes)`); }, 1000);
+ const t0 = Date.now(); let streamed = false;
+ const tick = setInterval(()=>{ if (engine!=='claude' && !streamed) say(`Drafting with ${PROVIDERS[engine].name}… ${Math.round((Date.now()-t0)/1000)} s (usually 1–4 minutes)`); }, 1000);
  try {
   if (engine==='claude'){
    say('Drafting with Claude… the first words usually take 30–90 seconds.');
    return await claudeCall(promptText, src, ctl.signal, txt => { say(`Writing… ${txt.length.toLocaleString()} characters`); showStream(txt); });
   }
+  if (engine==='gemini') return await geminiCall(promptText, src, ctl.signal, true);
+  if (engine==='anthropic') return await anthropicCall(promptText, src, ctl.signal, true, txt => { streamed = true; say(`Writing… ${txt.length.toLocaleString()} characters`); showStream(txt); });
   return await openaiCall(promptText, src, ctl.signal, true);
  } finally { clearInterval(tick); }
 }
@@ -743,7 +843,7 @@ $('goBtn').onclick = async () => {
  if (!$('cName').value.trim()){ say('Add the company name first.', true); $('cName').focus(); return; }
  if (!files.length && !$('cNotes').value.trim()){ say('Add a deck or paste some notes first.', true); return; }
  if (engine==='pending'){ say('Still checking the engine. Try again in a moment.', true); return; }
- if (engine==='openai' && !$('oaKey').value.trim()){ say('Add your OpenAI API key under Draft settings.', true); $('oaKey').focus(); return; }
+ if (engine!=='claude' && !$('oaKey').value.trim()){ say(`Add your ${PROVIDERS[engine].name} API key under Draft settings.`, true); $('oaKey').focus(); return; }
  ctl = new AbortController(); busy(true); ['read','draft','build'].forEach(s=>step(s,null)); $('dlBtn').disabled = true;
  try {
   step('read','on'); say('Reading files…');

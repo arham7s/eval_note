@@ -6,7 +6,7 @@ Turns a pitch deck plus analyst notes into a first-draft **Venture Catalysts Eva
 Open `index.html` (or the GitHub Pages site), then:
 1. Enter the company name (website, location, sector and ask are optional).
 2. Drop the deck (PDF works best: slides are read as images too) plus any DOCX/XLSX/CSV/TXT data room files, and paste call notes.
-3. Paste your OpenAI API key. It stays in your browser and is sent only to `api.openai.com`.
+3. Pick a provider and paste its API key: **Google Gemini** (default `gemini-4-argon`), **OpenAI** (`gpt-6-sol`) or **Anthropic Claude** (`claude-sonnet-5-5`). The model name is editable. The key stays in your browser and is sent only to that provider's API. Optional web search uses each provider's own search tool (Google Search, OpenAI web search, Claude web search).
 4. **Draft the note** → **Download .docx**. Use **Revise the draft** for follow-up changes.
 
 The page also lists open diligence questions (not written into the Word file).
